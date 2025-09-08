@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title></title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: '19188-fred-fredburger-arabic', 'Comic Sans MS', cursive, fantasy;
+            background: linear-gradient(135deg, #8B5CF6, #A855F7);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .game-container {
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(139, 92, 246, 0.3);
+            max-width: 600px;
+            width: 100%;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .title {
+            color: #8B5CF6;
+            font-size: 2.5rem;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .current-player {
+            background: #8B5CF6;
+            color: white;
+            padding: 10px 20px;
+            border-radius: 25px;
+            font-size: 1.2rem;
+            display: inline-block;
+            margin-bottom: 20px;
+        }
+
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-bottom: 30px;
+            background: #8B5CF6;
+            padding: 10px;
+            border-radius: 15px;
+        }
+
+        .cell {
+            aspect-ratio: 1;
+            background: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 3rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 120px;
+        }
+
+        .cell.x { color: #DC2626; }
+        .cell.o { color: #059669; }
+
+        .question-modal, .punishment-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+        }
+
+        .modal-content {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 30px;
+            border-radius: 20px;
+            max-width: 500px;
+            width: 90%;
+            text-align: center;
+        }
+
+        .question-text, .punishment-text {
+            color: #8B5CF6;
+            font-size: 1.5rem;
+            margin-bottom: 25px;
+            font-weight: bold;
+        }
+
+        .options {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .option-btn, .close-btn {
+            background: #F8FAFC;
+            border: 2px solid #8B5CF6;
+            color: #8B5CF6;
+            padding: 15px 20px;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .option-btn:hover, .close-btn:hover {
+            background: #8B5CF6;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <div class="header">
+            <h1 class="title">🎮</h1>
+            <div class="current-player" id="currentPlayer">دور اللاعب: X</div>
+        </div>
+
+        <div class="game-board" id="gameBoard">
+            <button class="cell" data-index="0"></button>
+            <button class="cell" data-index="1"></button>
+            <button class="cell" data-index="2"></button>
+            <button class="cell" data-index="3"></button>
+            <button class="cell" data-index="4"></button>
+            <button class="cell" data-index="5"></button>
+            <button class="cell" data-index="6"></button>
+            <button class="cell" data-index="7"></button>
+            <button class="cell" data-index="8"></button>
+        </div>
+
+        <div class="winner-message" id="winnerMessage"></div>
+        <button class="reset-btn" onclick="resetGame()">🔄 لعبة جديدة</button>
+    </div>
+
+    <!-- نافذة الأسئلة -->
+    <div class="question-modal" id="questionModal">
+        <div class="modal-content">
+            <div class="question-text" id="questionText"></div>
+            <div class="options" id="optionsContainer"></div>
+        </div>
+    </div>
+
+    <!-- نافذة العقوبة -->
+    <div class="punishment-modal" id="punishmentModal">
+        <div class="modal-content">
+            <div class="punishment-text" id="punishmentText">😈 عقوبة!</div>
+            <button class="close-btn" onclick="closePunishment()">موافق</button>
+        </div>
+    </div>
+
+    <script>
+        let currentPlayer = 'X';
+        let gameBoard = ['', '', '', '', '', '', '', '', ''];
+        let gameActive = true;
+        let currentCellIndex = -1;
+        let currentQuestion = null;
+
+       const questions = [
+    {
+        "question": "ماهو رقم قميص اللاعب سالم الدوسري مع نادي الهلال؟",
+        "options": [
+            "20",
+            "27",
+            "29",
+            "44"
+        ],
+        "correct": 2,
+        "used": false
+    },
+    {
+        "question": "من هو الكابتن الاول لنادي النصر السعودي موسم 2025-26؟",
+        "options": [
+            "ساديو ماني",
+            "كريستيانو رونالدو",
+            "نواف العقيدي",
+            "عبدالله الخيبري"
+        ],
+        "correct": 1,
+        "used": false
+    },
+    {
+        "question": "من هو اكثر نادي تحقيقًا لدوري ابطال اوروبا؟",
+        "options": [
+            "اي سي ميلان",
+            "تشيلسي",
+            "ريال مدريد",
+            "برشلونة"
+        ],
+        "correct": 2,
+        "used": false
+    },
+    {
+        "question": "كم عدد اللاعبين في لعبة كرة القدم لكل فريق؟",
+        "options": [
+            "5",
+            "7",
+            "11",
+            "9"
+        ],
+        "correct": 2,
+        "used": false
+    },
+    {
+        "question": "ماهو الاسم الاول للاعب ميسي؟",
+        "options": [
+            "ليوناردو",
+            "ليونيل",
+            "اليخاندرو",
+            "ليون"
+        ],
+        "correct": 1,
+        "used": false
+    },
+    {
+        "question": "من بطل الدوري السعودي موسم 2024-25؟",
+        "options": [
+            "الهلال",
+            "النصر",
+            "الشباب",
+            "الاتحاد"
+        ],
+        "correct": 3,
+        "used": false
+    },
+    {
+        "question": "من اللاعب الذي سجل الهدف الاول للمنتخب السعودي في مواجهة الارجنتين عام 2022 كاس العالم قطر؟",
+        "options": [
+            "فراس البريكان",
+            "نواف العابد",
+            "صالح الشهري",
+            "سالم الدوسري"
+        ],
+        "correct": 3,
+        "used": false
+    },
+    {
+        "question": "ما اسم حارس نادي الاهلي السعودي موسم 2024-25؟",
+        "options": [
+            "ادوارد ميندي",
+            "كيم سيونج جيو",
+            "رياض محرز",
+            "ياسين بونو"
+        ],
+        "correct": 0,
+        "used": false
+    },
+    {
+        "question": "من هو حكم مباراة الهلال السعودي ضد سيدني الاسترالي في نهائي اسيا الشهير؟",
+        "options": [
+            "اوتاكا",
+            "اوتارا",
+            "نيشيمورا",
+            "ادريانو"
+        ],
+        "correct": 2,
+        "used": false
+    }
+];
+
+        const punishments = [
+            "😈 قف دقيقة بدون لعب",
+            "😂 غنّي أغنية قصيرة",
+            "💪 اعمل 5 ضغط",
+            "🤐 اسكت جولة كاملة"
+        ];
+
+        const winningCombinations = [
+            [0,1,2],[3,4,5],[6,7,8],
+            [0,3,6],[1,4,7],[2,5,8],
+            [0,4,8],[2,4,6]
+        ];
+
+        function initGame() {
+            document.querySelectorAll('.cell').forEach(cell => {
+                cell.addEventListener('click', handleCellClick);
+            });
+        }
+
+        function handleCellClick(e) {
+            const cellIndex = parseInt(e.target.getAttribute('data-index'));
+            if (gameBoard[cellIndex] !== '' || !gameActive) return;
+
+            currentCellIndex = cellIndex;
+            showQuestion();
+        }
+
+        function showQuestion() {
+            const availableQuestions = questions.filter(q => !q.used);
+            if (availableQuestions.length === 0) questions.forEach(q => q.used = false);
+
+            const randomQ = availableQuestions[Math.floor(Math.random()*availableQuestions.length)];
+            currentQuestion = randomQ;
+
+            document.getElementById('questionText').textContent = randomQ.question;
+            const optionsContainer = document.getElementById('optionsContainer');
+            optionsContainer.innerHTML = '';
+
+            randomQ.options.forEach((opt, i) => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                btn.textContent = opt;
+                btn.onclick = () => handleAnswer(i, randomQ.correct);
+                optionsContainer.appendChild(btn);
+            });
+
+            document.getElementById('questionModal').style.display = 'block';
+        }
+
+        function handleAnswer(selected, correct) {
+            document.getElementById('questionModal').style.display = 'none';
+
+            if (selected === correct) {
+                makeMove(currentCellIndex, currentPlayer);
+                currentQuestion.used = true;
+            } else {
+                showPunishment(); // ❌ إجابة خاطئة → عقوبة
+                currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+                updateCurrentPlayerDisplay();
+            }
+        }
+
+        function showPunishment() {
+            const randomPunish = punishments[Math.floor(Math.random()*punishments.length)];
+            document.getElementById('punishmentText').textContent = randomPunish;
+            document.getElementById('punishmentModal').style.display = 'block';
+        }
+
+        function closePunishment() {
+            document.getElementById('punishmentModal').style.display = 'none';
+        }
+
+        function makeMove(cellIndex, player) {
+            gameBoard[cellIndex] = player;
+            const cell = document.querySelector(`[data-index="${cellIndex}"]`);
+            cell.textContent = player;
+            cell.classList.add(player.toLowerCase());
+
+            if (checkWinner()) {
+                document.getElementById('winnerMessage').textContent = `🎉 الفائز ${player}`;
+                gameActive = false;
+                return;
+            }
+
+            if (gameBoard.every(c => c !== '')) {
+                document.getElementById('winnerMessage').textContent = '🤝 تعادل!';
+                gameActive = false;
+                return;
+            }
+
+            currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+            updateCurrentPlayerDisplay();
+        }
+
+        function checkWinner() {
+            return winningCombinations.some(combo => {
+                return combo.every(i => gameBoard[i] === currentPlayer);
+            });
+        }
+
+        function updateCurrentPlayerDisplay() {
+            document.getElementById('currentPlayer').textContent = `دور اللاعب: ${currentPlayer}`;
+        }
+
+        function resetGame() {
+            currentPlayer = 'X';
+            gameBoard = ['', '', '', '', '', '', '', '', ''];
+            gameActive = true;
+            document.querySelectorAll('.cell').forEach(c => { c.textContent = ''; c.classList.remove('x','o'); });
+            document.getElementById('winnerMessage').textContent = '';
+            updateCurrentPlayerDisplay();
+        }
+
+        initGame();
+    </script>
+</body>
+</html>
